@@ -78,7 +78,7 @@ if('speechSynthesis' in window){pick();speechSynthesis.onvoiceschanged=pick}
 function say(t,r){if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';if(voice)u.voice=voice;u.rate=r||+$('rate').value;speechSynthesis.speak(u)}
 
 /* HAVUZ */
-const tabs=[['learn','🃏 Kartlar'],['listen','🎧 Dinle'],['read','📖 Oku'],['quiz','✅ Test'],['write','✍️ Yaz'],['speak','🎤 Konuş']];
+const tabs=[['learn','🃏 Kartlar'],['listen','🎧 Dinle'],['read','📖 Oku'],['quiz','✅ Test'],['write','✍️ Yaz'],['speak','🗣️ Konuş']];
 $('tabs').innerHTML=tabs.map(t=>`<button data-m="${t[0]}">${t[1]}</button>`).join('');
 $('tabs').onclick=e=>{const m=e.target.dataset.m;if(m){mode=m;build()}};
 let ro='<option value="all">Tüm kelimeler (882)</option>';
@@ -150,12 +150,13 @@ function render(){
   $('inp').onkeydown=e=>{if(e.key==='Enter')chkW()};$('inp').focus();
  }
  else if(mode==='speak'){
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  A.innerHTML=head()+`<div class="card"><img class="big" src="${src(i)}"><div class="tr">${esc(w[2])}</div><div class="w">${esc(w[0])}</div>
-  <div class="row"><button class="btn" onclick="say(W[${i}][0])">🔊 Dinle</button><button class="btn" onclick="say(W[${i}][0],0.5)">🐢 Yavaş</button></div>
-  ${SR?`<button class="mic" id="mic">🎤</button><div class="pos">Mikrofona basıp kelimeyi söyle</div>`:'<div class="fb no-t">Bu tarayıcı konuşma tanımayı desteklemiyor. Google Chrome kullan.</div>'}
-  <div class="fb" id="fb"></div><div class="row"><button class="btn" onclick="next()">Geç ▶</button></div></div>`;
-  if(SR){$('mic').onclick=()=>listen(SR,i)}
+  const SR=(location.protocol==='https:'||location.hostname==='localhost')&&(window.SpeechRecognition||window.webkitSpeechRecognition);
+  A.innerHTML=head()+`<div class="card"><img class="big" src="${src(i)}"><div class="tr">${esc(w[2])}</div><div class="w">${esc(w[0])}</div><div class="pos">${w[1]}</div>
+  <div class="df">1) Dinle &nbsp; 2) Yüksek sesle tekrar et &nbsp; 3) Değerlendir</div>
+  <div class="row"><button class="btn p" onclick="say(W[${i}][0])">🔊 Dinle</button><button class="btn" onclick="say(W[${i}][0],0.5)">🐢 Yavaş</button><button class="btn" onclick="say(W[${i}][3])">🔈 Tanımı dinle</button></div>
+  ${SR?`<button class="mic" id="mic">🎤</button><div class="pos">Mikrofona bas, kelimeyi İngilizce söyle</div>`:'<div class="pos">Bu tarayıcıda otomatik kontrol yok; kendin değerlendir.</div>'}<div class="fb" id="fb"></div>
+  <div class="row"><button class="btn" onclick="bad(${i});next()">😕 Tekrar edeceğim</button><button class="btn g" onclick="good(${i});next()">🗣️ Söyledim ✓</button></div></div>`;
+  if(SR)$('mic').onclick=()=>listen(SR,i);
   say(w[0]);
  }
 }
@@ -177,17 +178,17 @@ function chkW(){
  else{bad(i);fb.className='fb no-t';fb.textContent='✗ Doğrusu: '+W[i][0];say(W[i][0]);setTimeout(()=>{hn=1;done=false;next()},2500)}
 }
 function listen(SR,i){
- const r=new SR();r.lang='en-US';r.maxAlternatives=5;const m=$('mic'),fb=$('fb');
- m.classList.add('rec');fb.className='fb';fb.textContent='Dinliyorum...';
- r.onresult=e=>{
-  const alts=[...e.results[0]].map(a=>a.transcript.toLowerCase().trim());
+ const r=new SR();r.lang='en-US';r.maxAlternatives=5;const m=$('mic'),fb=$('fb');let got=false;
+ speechSynthesis.cancel();m.classList.add('rec');fb.className='fb';fb.textContent='Dinliyorum... şimdi söyle';
+ r.onresult=e=>{got=true;
+  const alts=[...e.results[0]].map(a=>a.transcript.toLowerCase().trim().replace(/[.,!?]/g,''));
   const t=W[i][0].toLowerCase();
-  if(alts.some(a=>a===t||a.split(' ').includes(t))){good(i);fb.className='fb ok-t';fb.textContent='✓ Harika! "'+alts[0]+'"';setTimeout(next,1500)}
+  if(alts.some(a=>a===t||a.split(' ').includes(t))){good(i);fb.className='fb ok-t';fb.textContent='✓ Harika! Duyduğum: "'+alts[0]+'"';setTimeout(next,1600)}
   else{fb.className='fb no-t';fb.textContent='Duyduğum: "'+alts[0]+'" — tekrar dene';}
  };
- r.onerror=e=>{fb.className='fb no-t';fb.textContent='Mikrofon hatası: '+e.error+' (izin ver / localhost veya https üzerinden aç)'};
- r.onend=()=>m.classList.remove('rec');
- r.start();
+ r.onerror=e=>{got=true;const M={'not-allowed':'Mikrofon izni verilmedi veya sayfa engelliyor.','service-not-allowed':'Konuşma servisi kapalı. Google uygulamasını güncelle.','audio-capture':'Mikrofon bulunamadı. AirPods mikrofonu sorun çıkarıyorsa telefonun mikrofonunu dene.','network':'İnternet yok; konuşma tanıma Google sunucusunu kullanıyor.','no-speech':'Ses duyulmadı, tekrar dene.','language-not-supported':'İngilizce desteklenmiyor.'};fb.className='fb no-t';fb.textContent=(M[e.error]||'Hata: '+e.error)};
+ r.onend=()=>{m.classList.remove('rec');if(!got){fb.className='fb no-t';fb.textContent='Hiç ses algılanmadı. Mikrofon çalışmıyor olabilir; "Söyledim ✓" ile devam edebilirsin.'}};
+ try{r.start()}catch(e){fb.className='fb no-t';fb.textContent='Başlatılamadı: '+e.message}
 }
 build();
 </script>
